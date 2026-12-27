@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Кликер</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: -apple-pop system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #1a1a2e; color: #fff; overflow: hidden;
+      user-select: none;
+    }
+    #app { display: flex; flex-direction: column; height: 100vh; padding: 12px; gap: 10px; }
+
+    /* Верхняя панель */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(255,255,255,0.07); padding: 10px 14px; border-radius: 14px;
+      flex-shrink: 0;
+    }
+    .stat { font-size: 12px; color: #aaa; text-align: center; }
+    .stat b { display: block; font-size: 17px; color: #fff; margin-top: 2px; }
+
+    /* Вкладки */
+    .tabs { display: flex; gap: 8px; flex-shrink: 0; }
+    .tab-btn {
+      flex: 1; padding: 10px; border-radius: 10px; border: none;
+      background: rgba(255,255,255,0.08); color: #aaa; font-size: 14px;
+      font-weight: 600; cursor: pointer; transition: 0.15s;
+    }
+    .tab-btn.active { background: #e0ac00; color: #000; }
+
+    /* Экран кликера */
+    #clicker-screen {
+      flex: 1; display: flex; flex-direction: column;
+      justify-content: center; align-items: center; gap: 20px;
+      min-height: 0;
+    }
+    #clicker-screen.hidden { display: none; }
+
+    #click-btn {
+      width: 190px; height: 190px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffd54f, #e0ac00 70%, #b38f00);
+      border: none; font-size: 58px; cursor: pointer;
+      box-shadow: 0 8px 30px rgba(224,172,0,0.5);
+      transition: transform 0.05s, opacity 0.2s, filter 0.2s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #click-btn:active { transform: scale(0.92); }
+    #click-btn.tired {
+      filter: grayscale(0.8) brightness(0.6);
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+      cursor: not-allowed;
+    }
+    .counter { font-size: 30px; font-weight: 800; text-align: center; }
+    .counter small { display: block; font-size: 13px; font-weight: 400; color: #aaa; margin-top: 4px; }
+
+    /* ⚡ ПОЛОСКА СИЛЫ */
+    .stamina-wrap {
+      width: 100%; flex-shrink: 0;
+      background: rgba(255,255,255,0.07);
+      padding: 10px 14px; border-radius: 14px;
+    }
+    .stamina-label {
+      display: flex; justify-content: space-between;
+      font-size: 12px; color: #aaa; margin-bottom: 6px;
+    }
+    .stamina-label b { color: #fff; font-size: 13px; }
+    .stamina-bar {
+      width: 100%; height: 14px; border-radius: 8px;
+      background: rgba(0,0,0,0.4); overflow: hidden;
+    }
+    .stamina-fill {
+      height: 100%; width: 100%; border-radius: 8px;
+      background: linear-gradient(90deg, #2ecc71, #a4f0a4);
+      transition: width 0.1s linear, background 0.3s;
+    }
+    .stamina-fill.low { background: linear-gradient(90deg, #e74c3c, #ff8a7a); }
+    .stamina-fill.mid { background: linear-gradient(90deg, #f39c12, #ffd54f); }
+    .stamina-fill.empty { background: #444; }
+
+    /* Экран магазина */
+    #shop-screen { flex: 1; overflow-y: auto; display: none; min-height: 0; }
+    #shop-screen.active { display: block; }
+
+    .section-title {
+      font-size: 13px; font-weight: 700; margin: 14px 4px 8px;
+      color: #e0ac00; text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .upgrade-item, .pack-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(255,255,255,0.07); padding: 12px; border-radius: 12px;
+      margin-bottom: 8px; gap: 8px;
+    }
+    .upgrade-info { flex: 1; min-width: 0; }
+    .upgrade-info h4 { margin: 0 0 4px; font-size: 14px; }
+    .upgrade-info p { margin: 0; font-size: 11px; color: #aaa; line-height: 1.4; }
+    .buy-btn {
+      padding: 10px 14px; border-radius: 10px; border: none;
+      background: #e0ac00; color: #000; font-weight: 700; font-size: 13px;
+      cursor: pointer; white-space: nowrap; transition: 0.15s; flex-shrink: 0;
+    }
+    .buy-btn:disabled { background: #555; color: #999; cursor: not-allowed; }
+    .buy-btn.stars { background: #2AABEE; color: #fff; }
+
+    /* Всплывающие +N */
+    .float-text {
+      position: fixed; pointer-events: none; font-weight: 800;
+      color: #ffd54f; font-size: 22px; animation: floatUp 0.7s ease-out forwards;
+      z-index: 100;
+    }
+    @keyframes floatUp {
+      0%   { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-80px) scale(1.4); }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Верхняя панель -->
+  <div class="topbar">
+    <div class="stat">Всего кликов<b id="total-clicks">0</b></div>
+    <div class="stat">Сила клика<b id="click-power">1</b></div>
+    <div class="stat">Макс. силы<b id="max-stamina">50</b></div>
+  </div>
+
+  <!-- Вкладки -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-clicker" onclick="switchTab('clicker')">🖱️ Кликер</button>
+    <button class="tab-btn" id="tab-shop" onclick="switchTab('shop')">🛒 Магазин</button>
+  </div>
+
+  <!-- ЭКРАН КЛИКЕРА -->
+  <div id="clicker-screen">
+    <button id="click-btn">👆</button>
+    <div class="counter">
+      <span id="clicks-display">0</span>
+      <small>кликов накликано</small>
+    </div>
+  </div>
+
+  <!-- ЭКРАН МАГАЗИНА -->
+  <div id="shop-screen">
+    <div class="section-title">⚡ Улучшения силы клика</div>
+    <div id="upgrades-list"></div>
+
+    <div class="section-title">🔋 Улучшения выносливости</div>
+    <div id="stamina-list"></div>
+
+    <div class="section-title">💎 Купить клики за звёзды</div>
+    <div id="packs-list"></div>
+  </div>
+
+  <!-- ⚡ ПОЛОСКА СИЛЫ (внизу) -->
+  <div class="stamina-wrap">
+    <div class="stamina-label">
+      <span>⚡ Сила</span>
+      <b id="stamina-text">50 / 50</b>
+    </div>
+    <div class="stamina-bar">
+      <div class="stamina-fill" id="stamina-fill"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  НАСТРОЙКА
+// ============================================================
+const tg = window.Telegram.WebApp;
+tg.ready();
+tg.expand();
+tg.setHeaderColor('#1a1a2e');
+tg.setBackgroundColor('#1a1a2e');
+
+const user = tg.initDataUnsafe?.user;
+const USER_ID = user?.id || Math.floor(Math.random() * 1e9);
+
+// ВСТАВЬ СЮДА ТОКЕН СВОЕГО БОТА
+const BOT_TOKEN = "9166965069:AAH_aQu8Jo8an6gOMQko5mZ-qiEqB8Lpu4A";
+
+// ============================================================
+//  СОСТОЯНИЕ ИГРЫ
+// ============================================================
+const state = {
+  clicks: 0,              // всего накликано (валюта)
+  clickPower: 1,          // сила одного клика
+  maxStamina: 50,         // максимум силы
+  stamina: 50,            // текущая сила
+  regenRate: 1,           // сила в секунду (восстановление)
+  staminaCost: 1,         // сколько силы тратит 1 клик
+  upgradesBought: {}
+};
+
+// ---- Улучшения силы клика ----
+const POWER_UPGRADES = [
+  { id: 'power1', name: 'Крепкий палец',  desc: '+1 к силе клика',  power: 1,   basePrice: 50,   priceMul: 1.8 },
+  { id: 'power2', name: 'Стальной клик',  desc: '+5 к силе клика',  power: 5,   basePrice: 1000, priceMul: 2.0 },
+  { id: 'power3', name: 'Энергия молнии', desc: '+25 к силе клика', power: 25,  basePrice: 15000, priceMul: 2.2 },
+  { id: 'power4', name: 'Сила титана',    desc: '+100 к силе клика',power: 100, basePrice: 200000, priceMul: 2.5 }
+];
+
+// ---- Улучшения выносливости ----
+const STAMINA_UPGRADES = [
+  { id: 'stam1', name: 'Второе дыхание', desc: '+25 к макс. силе',              maxStamina: 25, regenRate: 0, basePrice: 80,    priceMul: 1.8 },
+  { id: 'stam2', name: 'Быстрое восстановление', desc: '+1 к восст. силы/сек',  maxStamina: 0,  regenRate: 1, basePrice: 200,   priceMul: 2.0 },
+  { id: 'stam3', name: 'Энергетик',      desc: '+100 к макс. силе',              maxStamina: 100,regenRate: 0, basePrice: 2000,  priceMul: 2.2 },
+  { id: 'stam4', name: 'Второй пульс',   desc: '+3 к восст. силы/сек',           maxStamina: 0,  regenRate: 3, basePrice: 5000,  priceMul: 2.4 },
+  { id: 'stam5', name: 'Легкие титана',  desc: '+500 к макс. силе',              maxStamina: 500,regenRate: 0, basePrice: 50000, priceMul: 2.5 }
+];
+
+// ---- Пакеты кликов за звёзды ----
+const CLICK_PACKS = [
+  { id: 'pack_50',   clicks: 50,   stars: 35,  title: '50 кликов' },
+  { id: 'pack_100',  clicks: 100,  stars: 65,  title: '100 кликов' },
+  { id: 'pack_250',  clicks: 250,  stars: 150, title: '250 кликов' },
+  { id: 'pack_500',  clicks: 500,  stars: 280, title: '500 кликов' },
+  { id: 'pack_1000', clicks: 1000, stars: 520, title: '1000 кликов' }
+];
+
+// ============================================================
+//  ЗАГРУЗКА / СОХРАНЕНИЕ
+// ============================================================
+function load() {
+  try {
+    const raw = localStorage.getItem('clicker_save_' + USER_ID);
+    if (raw) {
+      const s = JSON.parse(raw);
+      state.clicks = s.clicks || 0;
+      state.clickPower = s.clickPower || 1;
+      state.maxStamina = s.maxStamina || 50;
+      state.stamina = s.stamina ?? state.maxStamina;
+      state.regenRate = s.regenRate || 1;
+      state.upgradesBought = s.upgradesBought || {};
+    }
+  } catch (e) {}
+}
+
+function save() {
+  try {
+    localStorage.setItem('clicker_save_' + USER_ID, JSON.stringify(state));
+  } catch (e) {}
+}
+
+// ============================================================
+//  РЕНДЕР
+// ============================================================
+function updateUI() {
+  document.getElementById('total-clicks').textContent = formatNum(state.clicks);
+  document.getElementById('click-power').textContent = state.clickPower;
+  document.getElementById('max-stamina').textContent = state.maxStamina;
+  document.getElementById('clicks-display').textContent = formatNum(state.clicks);
+  updateStaminaUI();
+  renderPowerUpgrades();
+  renderStaminaUpgrades();
+  renderPacks();
+}
+
+function formatNum(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return Math.floor(n).toString();
+}
+
+function updateStaminaUI() {
+  const pct = Math.max(0, Math.min(100, (state.stamina / state.maxStamina) * 100));
+  const fill = document.getElementById('stamina-fill');
+  fill.style.width = pct + '%';
+
+  // Цвет по остатку
+  fill.classList.remove('low', 'mid', 'empty');
+  if (pct <= 0) fill.classList.add('empty');
+  else if (pct <= 25) fill.classList.add('low');
+  else if (pct <= 55) fill.classList.add('mid');
+
+  document.getElementById('stamina-text').textContent =
+    `${Math.floor(state.stamina)} / ${state.maxStamina}`;
+
+  // Кнопка клика
+  const btn = document.getElementById('click-btn');
+  if (state.stamina < state.staminaCost) btn.classList.add('tired');
+  else btn.classList.remove('tired');
+}
+
+// ---- Улучшения силы клика ----
+function getPrice(upg) {
+  const bought = state.upgradesBought[upg.id] || 0;
+  return Math.floor(upg.basePrice * Math.pow(upg.priceMul, bought));
+}
+
+function renderPowerUpgrades() {
+  const list = document.getElementById('upgrades-list');
+  list.innerHTML = '';
+  POWER_UPGRADES.forEach(upg => {
+    const price = getPrice(upg);
+    const bought = state.upgradesBought[upg.id] || 0;
+    const canBuy = state.clicks >= price;
+
+    const el = document.createElement('div');
+    el.className = 'upgrade-item';
+    el.innerHTML = `
+      <div class="upgrade-info">
+        <h4>${upg.name} ${bought > 0 ? `<span style="color:#e0ac00">×${bought}</span>` : ''}</h4>
+        <p>${upg.desc} • ${formatNum(price)} кликов</p>
+      </div>
+      <button class="buy-btn" ${canBuy ? '' : 'disabled'} onclick="buyPowerUpgrade('${upg.id}')">
+        Купить
+      </button>
+    `;
+    list.appendChild(el);
+  });
+}
+
+function renderStaminaUpgrades() {
+  const list = document.getElementById('stamina-list');
+  list.innerHTML = '';
+  STAMINA_UPGRADES.forEach(upg => {
+    const price = getPrice(upg);
+    const bought = state.upgradesBought[upg.id] || 0;
+    const canBuy = state.clicks >= price;
+
+    const el = document.createElement('div');
+    el.className = 'upgrade-item';
+    el.innerHTML = `
+      <div class="upgrade-info">
+        <h4>${upg.name} ${bought > 0 ? `<span style="color:#e0ac00">×${bought}</span>` : ''}</h4>
+        <p>${upg.desc} • ${formatNum(price)} кликов</p>
+      </div>
+      <button class="buy-btn" ${canBuy ? '' : 'disabled'} onclick="buyStaminaUpgrade('${upg.id}')">
+        Купить
+      </button>
+    `;
+    list.appendChild(el);
+  });
+}
+
+function renderPacks() {
+  const list = document.getElementById('packs-list');
+  list.innerHTML = '';
+  CLICK_PACKS.forEach(pack => {
+    const el = document.createElement('div');
+    el.className = 'pack-item';
+    el.innerHTML = `
+      <div class="upgrade-info">
+        <h4>${pack.title}</h4>
+        <p>Мгновенно добавит ${pack.clicks} кликов</p>
+      </div>
+      <button class="buy-btn stars" onclick="buyPack('${pack.id}')">
+        ⭐ ${pack.stars}
+      </button>
+    `;
+    list.appendChild(el);
+  });
+}
+
+// ============================================================
+//  КЛИК
+// ============================================================
+document.getElementById('click-btn').addEventListener('click', (e) => {
+  // Нет силы — нельзя кликать
+  if (state.stamina < state.staminaCost) {
+    if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+    return;
+  }
+
+  state.clicks += state.clickPower;
+  state.stamina -= state.staminaCost;
+  updateUI();
+  save();
+
+  // Всплывающий +N
+  const float = document.createElement('div');
+  float.className = 'float-text';
+  float.textContent = '+' + state.clickPower;
+  const rect = e.target.getBoundingClientRect();
+  float.style.left = (rect.left + rect.width / 2 + (Math.random() * 60 - 30)) + 'px';
+  float.style.top  = (rect.top + rect.height / 2) + 'px';
+  document.body.appendChild(float);
+  setTimeout(() => float.remove(), 700);
+
+  if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+});
+
+// ============================================================
+//  ВОССТАНОВЛЕНИЕ СИЛЫ (тик каждые 100 мс)
+// ============================================================
+setInterval(() => {
+  if (state.stamina < state.maxStamina) {
+    state.stamina = Math.min(
+      state.maxStamina,
+      state.stamina + state.regenRate * 0.1
+    );
+    updateStaminaUI();
+  }
+}, 100);
+
+// ============================================================
+//  ПОКУПКА УЛУЧШЕНИЙ
+// ============================================================
+function buyPowerUpgrade(id) {
+  const upg = POWER_UPGRADES.find(u => u.id === id);
+  if (!upg) return;
+  const price = getPrice(upg);
+  if (state.clicks < price) return;
+
+  state.clicks -= price;
+  state.clickPower += upg.power;
+  state.upgradesBought[id] = (state.upgradesBought[id] || 0) + 1;
+  updateUI();
+  save();
+
+  if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+  tg.showPopup({ title: '✅ Куплено', message: `${upg.name}! Сила клика: ${state.clickPower}` });
+}
+
+function buyStaminaUpgrade(id) {
+  const upg = STAMINA_UPGRADES.find(u => u.id === id);
+  if (!upg) return;
+  const price = getPrice(upg);
+  if (state.clicks < price) return;
+
+  state.clicks -= price;
+  if (upg.maxStamina) {
+    state.maxStamina += upg.maxStamina;
+    state.stamina += upg.maxStamina; // сразу добавим силу
+  }
+  if (upg.regenRate) {
+    state.regenRate += upg.regenRate;
+  }
+  state.upgradesBought[id] = (state.upgradesBought[id] || 0) + 1;
+  updateUI();
+  save();
+
+  if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+  tg.showPopup({
+    title: '✅ Куплено',
+    message: `${upg.name}! Макс. сила: ${state.maxStamina}, восст.: ${state.regenRate}/сек`
+  });
+}
+
+// ============================================================
+//  ПОКУПКА КЛИКОВ ЗА ЗВЁЗДЫ
+// ============================================================
+async function buyPack(packId) {
+  const pack = CLICK_PACKS.find(p => p.id === packId);
+  if (!pack) return;
+
+  if (BOT_TOKEN.startsWith('ТВОЙ_')) {
+    tg.showAlert('⚠️ Вставь токен бота в переменную BOT_TOKEN в коде!');
+    return;
+  }
+
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/createInvoiceLink`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: pack.title,
+        description: `Покупка ${pack.clicks} кликов в кликер-игре`,
+        payload: `u${USER_ID}_${pack.id}_${Date.now()}`,
+        currency: 'XTR',
+        prices: [{ label: pack.title, amount: pack.stars }]
+      })
+    });
+
+    const data = await resp.json();
+    if (!data.ok) {
+      tg.showAlert('Ошибка создания счёта: ' + data.description);
+      return;
+    }
+
+    tg.openInvoice(data.result, (status) => {
+      if (status === 'paid') {
+        state.clicks += pack.clicks;
+        updateUI();
+        save();
+
+        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        tg.showPopup({
+          title: '🎉 Оплата прошла!',
+          message: `+${pack.clicks} кликов зачислено!`
+        });
+      } else if (status === 'failed') {
+        tg.showAlert('Ошибка оплаты. Попробуй ещё раз.');
+      }
+    });
+  } catch (e) {
+    tg.showAlert('Ошибка сети: ' + e.message);
+  }
+}
+
+// ============================================================
+//  ВКЛАДКИ
+// ============================================================
+function switchTab(tab) {
+  const clicker = document.getElementById('clicker-screen');
+  const shop = document.getElementById('shop-screen');
+  const btnClicker = document.getElementById('tab-clicker');
+  const btnShop = document.getElementById('tab-shop');
+
+  if (tab === 'clicker') {
+    clicker.classList.remove('hidden');
+    shop.classList.remove('active');
+    btnClicker.classList.add('active');
+    btnShop.classList.remove('active');
+  } else {
+    clicker.classList.add('hidden');
+    shop.classList.add('active');
+    btnClicker.classList.remove('active');
+    btnShop.classList.add('active');
+  }
+  updateUI();
+}
+
+// ============================================================
+//  СТАРТ
+// ============================================================
+load();
+updateUI();
+
+setInterval(save, 5000);
+</script>
+</body>
+</html>
