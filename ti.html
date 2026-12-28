@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🌾 Ферма</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: linear-gradient(160deg, #1a3a1a 0%, #0d1f0d 100%);
+    color: #e8f5e8; min-height: 100vh; padding: 12px; padding-bottom: 80px;
+    user-select: none;
+  }
+  .header {
+    background: rgba(0,0,0,0.4); border-radius: 16px; padding: 12px 16px;
+    margin-bottom: 12px; border: 1px solid #2d5a2d;
+  }
+  .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .stat { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; }
+  .stat .icon { font-size: 20px; }
+  .coins { color: #ffd700; }
+  .level-badge {
+    background: linear-gradient(135deg, #4caf50, #2e7d32);
+    padding: 6px 12px; border-radius: 12px; font-weight: 700; font-size: 14px;
+  }
+  .xp-bar-wrap {
+    background: rgba(0,0,0,0.5); height: 14px; border-radius: 7px;
+    overflow: hidden; border: 1px solid #2d5a2d; position: relative;
+  }
+  .xp-bar-fill {
+    height: 100%; background: linear-gradient(90deg, #4caf50, #8bc34a);
+    border-radius: 7px; transition: width 0.4s ease;
+    box-shadow: 0 0 8px rgba(139,195,74,0.6);
+  }
+  .xp-text {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; font-size: 10px; font-weight: 700;
+    color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+  }
+  .section-title {
+    font-size: 13px; text-transform: uppercase; letter-spacing: 1px;
+    color: #7ab87a; margin: 16px 0 8px; font-weight: 700;
+  }
+  .field-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .plot {
+    background: linear-gradient(160deg, #3d2b1f, #2a1d15);
+    border-radius: 14px; padding: 10px; min-height: 110px;
+    border: 2px solid #4a3525; position: relative;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; cursor: pointer; transition: transform 0.1s;
+  }
+  .plot:active { transform: scale(0.96); }
+  .plot.locked {
+    background: rgba(0,0,0,0.3); border-style: dashed; border-color: #555;
+  }
+  .plot .emoji { font-size: 34px; }
+  .plot .name { font-size: 11px; color: #b8d8b8; margin-top: 4px; text-align: center; }
+  .plot .timer { font-size: 12px; color: #ffd700; font-weight: 700; margin-top: 4px; }
+  .plot .grow-bar {
+    width: 100%; height: 6px; background: rgba(0,0,0,0.5);
+    border-radius: 3px; margin-top: 6px; overflow: hidden;
+  }
+  .plot .grow-fill {
+    height: 100%; background: linear-gradient(90deg, #8bc34a, #4caf50);
+    border-radius: 3px; transition: width 0.3s;
+  }
+  .plot .ready-glow {
+    position: absolute; inset: 0; border-radius: 12px;
+    box-shadow: 0 0 0 2px #ffd700, 0 0 20px #ffd700 inset;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+  .shop-item {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(255,255,255,0.06); border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 8px;
+    border: 1px solid #2d5a2d;
+  }
+  .shop-item .emoji { font-size: 28px; }
+  .shop-item .info { flex: 1; }
+  .shop-item .info .n { font-weight: 700; font-size: 14px; }
+  .shop-item .info .d { font-size: 11px; color: #8ab88a; margin-top: 2px; }
+  .slot-item {
+    display: flex; align-items: center; gap: 12px;
+    background: linear-gradient(135deg, rgba(76,175,80,0.15), rgba(46,125,50,0.15));
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+    border: 1px solid #4caf50;
+  }
+  .slot-item .emoji { font-size: 28px; }
+  .slot-item .info { flex: 1; }
+  .slot-item .info .n { font-weight: 700; font-size: 14px; }
+  .slot-item .info .d { font-size: 11px; color: #8ab88a; margin-top: 2px; }
+  .btn {
+    background: linear-gradient(135deg, #4caf50, #2e7d32);
+    color: white; border: none; border-radius: 10px;
+    padding: 8px 14px; font-weight: 700; font-size: 13px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.stars {
+    background: linear-gradient(135deg, #f9a825, #f57c00);
+    display: flex; align-items: center; gap: 4px;
+  }
+  .tabs {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    display: flex; background: rgba(0,0,0,0.7);
+    border-top: 1px solid #2d5a2d; backdrop-filter: blur(10px);
+  }
+  .tab {
+    flex: 1; padding: 14px; text-align: center;
+    font-size: 13px; font-weight: 600; color: #7ab87a;
+    cursor: pointer; transition: color 0.2s;
+  }
+  .tab.active { color: #ffd700; }
+  .tab .i { font-size: 20px; display: block; margin-bottom: 2px; }
+  .toast {
+    position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.9); color: #fff; padding: 10px 20px;
+    border-radius: 10px; font-weight: 600; font-size: 14px;
+    z-index: 1000; pointer-events: none; opacity: 0; transition: opacity 0.3s;
+    border: 1px solid #4caf50;
+  }
+  .toast.show { opacity: 1; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .level-info {
+    background: rgba(76,175,80,0.15); border: 1px solid #4caf50;
+    border-radius: 12px; padding: 12px; margin-bottom: 12px;
+    font-size: 13px; color: #b8d8b8;
+  }
+  .coin-pack {
+    display: flex; align-items: center; gap: 12px;
+    background: linear-gradient(135deg, rgba(255,215,0,0.12), rgba(255,143,0,0.12));
+    border-radius: 12px; padding: 12px; margin-bottom: 8px;
+    border: 1px solid #ffd700;
+  }
+  .coin-pack .emoji { font-size: 32px; }
+  .coin-pack .info { flex: 1; }
+  .coin-pack .info .amount { font-weight: 700; font-size: 16px; color: #ffd700; }
+  .coin-pack .info .bonus { font-size: 11px; color: #8ab88a; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-row">
+    <div class="stat"><span class="icon">🪙</span><span class="coins" id="coinDisplay">0</span></div>
+    <div class="level-badge">Ур. <span id="levelDisplay">1</span></div>
+  </div>
+  <div class="xp-bar-wrap">
+    <div class="xp-bar-fill" id="xpBarFill" style="width:0%"></div>
+    <div class="xp-text" id="xpText">0 / 0 XP</div>
+  </div>
+</div>
+
+<div class="panel active" id="panelFarm">
+  <div class="section-title">🌱 Огород</div>
+  <div class="field-grid" id="fieldGrid"></div>
+</div>
+
+<div class="panel" id="panelShop">
+  <div class="section-title">🛒 Магазин растений</div>
+  <div id="shopList"></div>
+  <div class="section-title">🟫 Купить слот огорода</div>
+  <div id="slotList"></div>
+</div>
+
+<div class="panel" id="panelUpgrade">
+  <div class="section-title">⭐ Прокачка уровня</div>
+  <div class="level-info" id="levelInfo"></div>
+  <div id="upgradeList"></div>
+  <div class="section-title">🪙 Купить монеты за звёзды</div>
+  <div id="coinPacksList"></div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-panel="Farm"><span class="i">🌾</span>Ферма</div>
+  <div class="tab" data-panel="Shop"><span class="i">🛒</span>Магазин</div>
+  <div class="tab" data-panel="Upgrade"><span class="i">⭐</span>Уровни</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+//  ⚙️  НАСТРОЙКА
+// ============================================================
+const BOT_TOKEN = "9166965069:AAH_aQu8Jo8an6gOMQko5mZ-qiEqB8Lpu4A";
+
+// ============================================================
+//  🌾  ДАННЫЕ
+// ============================================================
+const PLANTS = {
+  wheat:     { name:"Пшеница",    emoji:"🌾", buyPrice:10,   sellPrice:25,    time:10,  xp:5,   minLevel:1 },
+  carrot:    { name:"Морковь",    emoji:"🥕", buyPrice:25,   sellPrice:70,    time:20,  xp:10,  minLevel:2 },
+  tomato:    { name:"Помидор",    emoji:"🍅", buyPrice:60,   sellPrice:180,   time:40,  xp:20,  minLevel:2 },
+  corn:      { name:"Кукуруза",   emoji:"🌽", buyPrice:150,  sellPrice:450,   time:70,  xp:40,  minLevel:3 },
+  pumpkin:   { name:"Тыква",      emoji:"🎃", buyPrice:400,  sellPrice:1300,  time:120, xp:80,  minLevel:3 },
+  strawberry:{ name:"Клубника",   emoji:"🍓", buyPrice:900,  sellPrice:3000,  time:180, xp:150, minLevel:4 },
+  sunflower: { name:"Подсолнух",  emoji:"🌻", buyPrice:2000, sellPrice:7000,  time:240, xp:300, minLevel:4 },
+  grape:     { name:"Виноград",   emoji:"🍇", buyPrice:5000, sellPrice:18000, time:300, xp:600, minLevel:5 },
+  golden:    { name:"Золотое яблоко", emoji:"🍏", buyPrice:15000, sellPrice:60000, time:420, xp:1200, minLevel:5 }
+};
+
+const LEVELS = {
+  1: { slots: 5,  upgradeStars: 15, xpNeed: 100 },
+  2: { slots: 8,  upgradeStars: 25, xpNeed: 300 },
+  3: { slots: 12, upgradeStars: 40, xpNeed: 700 },
+  4: { slots: 16, upgradeStars: 60, xpNeed: 1500 },
+  5: { slots: 20, upgradeStars: null, xpNeed: null }
+};
+
+// Цена слота в монетах (растёт с каждым купленным слотом)
+const SLOT_PRICES = [50, 100, 200, 400, 800, 1500, 3000, 6000, 12000, 25000, 50000, 100000];
+
+const COIN_PACKS = [
+  { coins: 100,    stars: 5,   bonus: "" },
+  { coins: 300,    stars: 12,  bonus: "+20% бонус" },
+  { coins: 700,    stars: 25,  bonus: "+40% бонус" },
+  { coins: 1500,   stars: 50,  bonus: "+50% бонус" },
+  { coins: 4000,   stars: 100, bonus: "+60% бонус" },
+  { coins: 10000,  stars: 200, bonus: "+100% бонус" }
+];
+
+// ============================================================
+//  💾  СОСТОЯНИЕ
+// ============================================================
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+let state = loadState();
+
+function defaultState() {
+  return {
+    coins: 10,
+    level: 1,
+    xp: 0,
+    slots: 5,
+    slotsBought: 0,   // сколько слотов куплено за монеты
+    plots: []
+  };
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem("farm_state_v5");
+    if (raw) {
+      const parsed = { ...defaultState(), ...JSON.parse(raw) };
+      parsed.plots = Array.isArray(parsed.plots) ? parsed.plots : [];
+      for (let i = 0; i < parsed.slots; i++) {
+        if (parsed.plots[i] === undefined) parsed.plots[i] = null;
+      }
+      return parsed;
+    }
+  } catch(e){}
+  return defaultState();
+}
+function saveState() { localStorage.setItem("farm_state_v5", JSON.stringify(state)); }
+
+// ============================================================
+//  🛠  ХЕЛПЕРЫ
+// ============================================================
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+function findFreeSlot() {
+  for (let i = 0; i < state.slots; i++) {
+    if (state.plots[i] == null) return i;
+  }
+  return -1;
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec/60), s = sec%60;
+  return m > 0 ? `${m}м ${s}с` : `${s}с`;
+}
+
+// Добавить XP и проверить повышение уровня
+function addXP(amount) {
+  state.xp += amount;
+  let leveledUp = false;
+
+  while (state.level < 5) {
+    const need = LEVELS[state.level].xpNeed;
+    if (state.xp >= need) {
+      state.xp -= need;
+      state.level += 1;
+      leveledUp = true;
+      // Обновляем слоты при повышении уровня
+      state.slots = Math.max(state.slots, LEVELS[state.level].slots);
+      for (let i = 0; i < state.slots; i++) {
+        if (state.plots[i] === undefined) state.plots[i] = null;
+      }
+    } else {
+      break;
+    }
+  }
+
+  if (state.level >= 5) {
+    state.xp = 0; // на максе XP не копится
+  }
+
+  return leveledUp;
+}
+
+// ============================================================
+//  🎨  РЕНДЕР
+// ============================================================
+function renderHeader() {
+  document.getElementById("coinDisplay").textContent = Math.floor(state.coins).toLocaleString();
+  document.getElementById("levelDisplay").textContent = state.level;
+
+  const cfg = LEVELS[state.level];
+  const bar = document.getElementById("xpBarFill");
+  const txt = document.getElementById("xpText");
+
+  if (cfg.xpNeed === null) {
+    bar.style.width = "100%";
+    txt.textContent = "🏆 МАКС. УРОВЕНЬ";
+  } else {
+    const pct = Math.min(100, (state.xp / cfg.xpNeed) * 100);
+    bar.style.width = pct + "%";
+    txt.textContent = `${Math.floor(state.xp)} / ${cfg.xpNeed} XP`;
+  }
+}
+
+function renderField() {
+  const grid = document.getElementById("fieldGrid");
+  grid.innerHTML = "";
+  const maxSlots = LEVELS[state.level].slots;
+
+  for (let i = 0; i < maxSlots; i++) {
+    const plot = state.plots[i];
+    const div = document.createElement("div");
+    div.className = "plot";
+
+    if (i >= state.slots) {
+      div.classList.add("locked");
+      const slotPrice = SLOT_PRICES[state.slotsBought] ?? 999999;
+      div.innerHTML = `<div class="emoji">🔒</div><div class="name">Слот ${i+1}</div><div class="name">🪙 ${slotPrice}</div>`;
+      div.onclick = () => switchPanel("Shop");
+    } else if (!plot) {
+      div.innerHTML = `<div class="emoji">🟫</div><div class="name">Пусто</div><div class="name">Нажми → магазин</div>`;
+      div.onclick = () => switchPanel("Shop");
+    } else {
+      const p = PLANTS[plot.plantKey];
+      const elapsed = (Date.now() - plot.plantedAt) / 1000;
+      const progress = Math.min(1, elapsed / p.time);
+      const remaining = Math.max(0, Math.ceil(p.time - elapsed));
+      const ready = progress >= 1;
+
+      div.innerHTML = `
+        <div class="emoji">${p.emoji}</div>
+        <div class="name">${p.name}</div>
+        ${ready
+          ? `<div class="timer">✅ Готово!</div><div class="ready-glow"></div>`
+          : `<div class="timer">⏱ ${formatTime(remaining)}</div>
+             <div class="grow-bar"><div class="grow-fill" style="width:${progress*100}%"></div></div>`
+        }
+      `;
+
+      div.onclick = () => {
+        if (ready) {
+          state.coins += p.sellPrice;
+          const leveled = addXP(p.xp);
+          state.plots[i] = null;
+          saveState(); renderAll();
+          toast(`+${p.sellPrice} 🪙 • +${p.xp} XP`);
+          if (leveled) {
+            setTimeout(() => toast(`🎉 Уровень ${state.level}!`), 800);
+          }
+        } else {
+          toast(`Растёт... ${formatTime(remaining)}`);
+        }
+      };
+    }
+    grid.appendChild(div);
+  }
+}
+
+function renderShop() {
+  const list = document.getElementById("shopList");
+  list.innerHTML = "";
+
+  Object.entries(PLANTS).forEach(([key, p]) => {
+    const locked = state.level < p.minLevel;
+    const canAfford = state.coins >= p.buyPrice;
+    const freeSlot = findFreeSlot();
+
+    const div = document.createElement("div");
+    div.className = "shop-item";
+    div.innerHTML = `
+      <div class="emoji">${p.emoji}</div>
+      <div class="info">
+        <div class="n">${p.name} ${locked ? "🔒 Ур."+p.minLevel : ""}</div>
+        <div class="d">💵 ${p.buyPrice} → 🪙 ${p.sellPrice} • ⏱ ${formatTime(p.time)} • +${p.xp} XP</div>
+      </div>
+      <button class="btn">Купить</button>
+    `;
+
+    const btn = div.querySelector("button");
+    btn.disabled = locked || !canAfford || freeSlot === -1;
+    btn.style.opacity = btn.disabled ? "0.4" : "1";
+
+    btn.onclick = () => {
+      if (state.level < p.minLevel) return toast(`Нужен уровень ${p.minLevel}`);
+      if (state.coins < p.buyPrice) return toast("Недостаточно монет");
+      const slot = findFreeSlot();
+      if (slot === -1) return toast("Нет свободных слотов");
+      state.coins -= p.buyPrice;
+      state.plots[slot] = { plantKey: key, plantedAt: Date.now() };
+      saveState(); renderAll();
+      toast(`${p.name} посажено!`);
+    };
+    list.appendChild(div);
+  });
+
+  renderSlotShop();
+}
+
+function renderSlotShop() {
+  const list = document.getElementById("slotList");
+  list.innerHTML = "";
+
+  const maxSlots = LEVELS[state.level].slots;
+  const canBuyMore = state.slots < maxSlots;
+  const price = SLOT_PRICES[state.slotsBought] ?? null;
+
+  if (!canBuyMore) {
+    list.innerHTML = `<div class="slot-item"><div class="emoji">🏆</div><div class="info"><div class="n">Все слоты уровня открыты</div><div class="d">Прокачай уровень, чтобы открыть ещё</div></div></div>`;
+    return;
+  }
+
+  const div = document.createElement("div");
+  div.className = "slot-item";
+  div.innerHTML = `
+    <div class="emoji">🟫</div>
+    <div class="info">
+      <div class="n">Слот ${state.slots + 1}</div>
+      <div class="d">🪙 ${price.toLocaleString()} • открыто ${state.slots} / ${maxSlots}</div>
+    </div>
+    <button class="btn">Купить</button>
+  `;
+
+  const btn = div.querySelector("button");
+  btn.disabled = state.coins < price;
+  btn.style.opacity = btn.disabled ? "0.4" : "1";
+
+  btn.onclick = () => {
+    if (state.slots >= LEVELS[state.level].slots) return toast("Достигнут лимит уровня");
+    if (state.coins < price) return toast("Недостаточно монет");
+    state.coins -= price;
+    state.slots += 1;
+    state.slotsBought += 1;
+    while (state.plots.length < state.slots) state.plots.push(null);
+    saveState(); renderAll();
+    toast(`🟫 Слот ${state.slots} открыт!`);
+  };
+  list.appendChild(div);
+}
+
+function renderUpgrade() {
+  const info = document.getElementById("levelInfo");
+  const list = document.getElementById("upgradeList");
+  const cfg = LEVELS[state.level];
+
+  const xpNeeded = cfg.xpNeed === null ? "—" : `${Math.floor(state.xp)} / ${cfg.xpNeed}`;
+  info.innerHTML = `
+    Текущий уровень: <b>${state.level}</b><br>
+    Опыт: <b>${xpNeeded} XP</b><br>
+    Слотов огорода: <b>${state.slots} / ${cfg.slots}</b><br>
+    Растений доступно: <b>${Object.values(PLANTS).filter(p => p.minLevel <= state.level).length}</b>
+  `;
+
+  list.innerHTML = "";
+  if (!cfg.upgradeStars) {
+    list.innerHTML = `<div class="shop-item"><div class="info"><div class="n">🏆 Максимальный уровень!</div></div></div>`;
+  } else {
+    const next = state.level + 1;
+    const nextCfg = LEVELS[next];
+    const div = document.createElement("div");
+    div.className = "shop-item";
+    div.innerHTML = `
+      <div class="emoji">⬆️</div>
+      <div class="info">
+        <div class="n">Уровень ${next}</div>
+        <div class="d">Слотов: ${cfg.slots} → ${nextCfg.slots} • Нужно ${cfg.xpNeed} XP или ⭐</div>
+      </div>
+      <button class="btn stars">⭐ ${cfg.upgradeStars}</button>
+    `;
+    div.querySelector("button").onclick = () => buyStars(
+      cfg.upgradeStars,
+      `levelup_${next}_${Date.now()}`,
+      `Прокачка до уровня ${next}`,
+      () => {
+        state.level = next;
+        state.xp = 0;
+        state.slots = Math.max(state.slots, LEVELS[next].slots);
+        for (let i = 0; i < state.slots; i++) {
+          if (state.plots[i] === undefined) state.plots[i] = null;
+        }
+        saveState(); renderAll();
+        toast(`🎉 Уровень ${next}! Слотов: ${state.slots}`);
+      }
+    );
+    list.appendChild(div);
+  }
+
+  renderCoinPacks();
+}
+
+function renderCoinPacks() {
+  const list = document.getElementById("coinPacksList");
+  list.innerHTML = "";
+  COIN_PACKS.forEach((pack, idx) => {
+    const div = document.createElement("div");
+    div.className = "coin-pack";
+    div.innerHTML = `
+      <div class="emoji">🪙</div>
+      <div class="info">
+        <div class="amount">${pack.coins.toLocaleString()} монет</div>
+        ${pack.bonus ? `<div class="bonus">${pack.bonus}</div>` : ""}
+      </div>
+      <button class="btn stars">⭐ ${pack.stars}</button>
+    `;
+    div.querySelector("button").onclick = () => buyStars(
+      pack.stars,
+      `coins_${idx}_${Date.now()}`,
+      `${pack.coins} монет`,
+      () => {
+        state.coins += pack.coins;
+        saveState(); renderAll();
+        toast(`+${pack.coins} 🪙`);
+      }
+    );
+    list.appendChild(div);
+  });
+}
+
+// ============================================================
+//  ⭐  ОПЛАТА TELEGRAM STARS
+// ============================================================
+function buyStars(stars, payload, title, onSuccess) {
+  if (!tg || !tg.initDataUnsafe?.user) {
+    toast("⚠️ Открой игру внутри Telegram");
+    return;
+  }
+  if (!BOT_TOKEN || BOT_TOKEN === "ВСТАВЬ_СЮДА_ТОКЕН_БОТА") {
+    toast("⚠️ Вставь токен бота в BOT_TOKEN");
+    return;
+  }
+
+  createStarsInvoice(stars, payload, title)
+    .then((invoiceLink) => {
+      tg.openInvoice(invoiceLink, (status) => {
+        if (status === "paid") onSuccess();
+        else if (status === "cancelled") toast("Оплата отменена");
+        else if (status === "failed") toast("Ошибка оплаты");
+        else if (status === "pending") toast("Ожидание оплаты...");
+      });
+    })
+    .catch(err => { console.error(err); toast("Не удалось создать счёт"); });
+}
+
+async function createStarsInvoice(stars, payload, title) {
+  const url = `https://api.telegram.org/bot${BOT_TOKEN}/createInvoiceLink`;
+  const body = {
+    title, description: `Покупка за ${stars} звёзд ⭐`,
+    payload, provider_token: "", currency: "XTR",
+    prices: [{ label: title, amount: stars }]
+  };
+  const res = await fetch(url, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.description || "Invoice error");
+  return data.result;
+}
+
+// ============================================================
+//  🔀  ПАНЕЛИ
+// ============================================================
+function switchPanel(name) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.getElementById("panel" + name).classList.add("active");
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.panel === name));
+}
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.onclick = () => switchPanel(tab.dataset.panel);
+});
+
+// ============================================================
+//  ▶️  СТАРТ
+// ============================================================
+function renderAll() { renderHeader(); renderField(); renderShop(); renderUpgrade(); }
+setInterval(renderField, 1000);
+renderAll();
+</script>
+</body>
+</html>
